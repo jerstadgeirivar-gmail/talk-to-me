@@ -35,7 +35,8 @@ public sealed partial class AzureTranscriptionProvider : ITranscriptionProvider
             Deployment = _options.Deployment,
             ApiVersion = _options.ApiVersion,
         };
-        return new AudioSegmentTranscriber(profile).TranscribeAsync(audio, context, TranscribeSingleAsync, cancellationToken);
+        return new AudioSegmentTranscriber(profile, _options.LowBandwidthAudioUpload)
+            .TranscribeAsync(audio, context, TranscribeSingleAsync, cancellationToken);
     }
 
     private async Task<TranscriptionResult> TranscribeSingleAsync(

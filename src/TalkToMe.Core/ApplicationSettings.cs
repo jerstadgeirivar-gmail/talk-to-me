@@ -18,6 +18,8 @@ public sealed record ApplicationSettings
 
     public string? SelectedTranscriptionEndpointId { get; init; }
 
+    public bool LowBandwidthAudioUpload { get; init; }
+
     public string LmStudioBaseUrl { get; init; } = "http://localhost:1234";
 
     public string LmStudioModel { get; init; } = string.Empty;

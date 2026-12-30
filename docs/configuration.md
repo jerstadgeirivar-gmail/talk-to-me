@@ -26,9 +26,18 @@ The initial duration ceiling is the minimum of the configured duration, `0.75 * 
 
 If a provider returns an output-token count at or above the configured budget, or a recognized context/audio-length error, TalkToMe retries smaller sample-aligned portions. Providers without token-usage metadata still use the planning limits, but silent truncation cannot be detected reliably from nonempty text alone. Model context/prompt limits remain independent; keep vocabulary and preceding-text guidance concise.
 
+## Low-bandwidth audio upload
+
+**Settings > Transcription > Low-bandwidth audio upload (~90% smaller)** (`LowBandwidthAudioUpload`, default `false`) optimizes network uploads when using slow or metered internet connections without altering local recording durability or Local Whisper behavior:
+
+- **Disabled (default):** Short files fitting duration and byte budgets upload unchanged; segmented jobs upload uncompressed 16 kHz, 16-bit, mono PCM `.wav` segments (`32,000` bytes/s).
+- **Enabled:** Cloud uploads are normalized to 16 kHz mono PCM and encoded via Windows Media Foundation to **24 kbit/s AAC-LC (`.m4a`, `audio/mp4`)** (`~3,060` bytes/s, ~90.4% smaller than PCM WAV), with automatic fallback to 16 kHz mono MP3 (`.mp3`, `audio/mpeg`) if AAC Media Foundation transforms are unavailable.
+- **Already-tiny imports:** If a single-segment imported file is already in a directly supported upload format and smaller than or equal to the encoded `.m4a`, the original file is uploaded unchanged to avoid unnecessary re-encoding.
+- **Preservation and resume compatibility:** Microphone recordings are still captured to crash-safe PCM `.wav` files on disk, imported source files are never modified, temporary `.m4a` files are deleted immediately after each request, and segmented PCM byte-offset checkpoints remain compatible if low-bandwidth mode is toggled before resuming an interrupted job.
+
 ## Long audio and restart recovery
 
-Long audio is split into ordered WAV segments rather than squeezed into one MP3. Native 16 kHz/16-bit mono recordings retain their PCM samples; other mono/stereo formats are decoded and normalized to that format without another lossy codec. Short files that already fit both duration and byte budgets are uploaded unchanged. Multichannel audio is rejected explicitly.
+Long audio is split into ordered segments rather than squeezed into one whole-file upload. By default, segments are uncompressed 16 kHz/16-bit mono WAV files; when **Low-bandwidth audio upload** is enabled, each planned PCM segment is encoded from memory to a temporary 24 kbit/s `.m4a` segment before upload. Multichannel audio is rejected explicitly.
 
 The splitter searches the final ten seconds of each full segment for a quiet boundary. Continuous speech uses a one-second overlap; ordered text assembly reconciles matching boundary phrases conservatively. This is not a guarantee that every boundary word is recognized correctly. Segment number and audio position remain visible while sending and waiting for a response. Cancel stops active transcription, and imported sources are always preserved. Recorded-audio retention continues to follow **Keep audio after failed transcription**.
 

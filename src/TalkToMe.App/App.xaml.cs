@@ -22,7 +22,9 @@ public partial class App : System.Windows.Application, IDisposable
                 RuntimeDiagnostics.Failure("application.fatal", exception);
         };
 
-        _singleInstance = new SingleInstanceCoordinator();
+        AppLaunchOptions options = AppLaunchOptions.Parse(e.Args);
+        string? diagnosticDataDirectory = options.DiagnosticDataDirectory;
+        _singleInstance = new SingleInstanceCoordinator(diagnosticDataDirectory);
         if (!_singleInstance.IsPrimary)
         {
 #if DEBUG
@@ -38,8 +40,6 @@ public partial class App : System.Windows.Application, IDisposable
             return;
         }
 
-        AppLaunchOptions options = AppLaunchOptions.Parse(e.Args);
-        string? diagnosticDataDirectory = options.DiagnosticDataDirectory;
         JsonApplicationSettingsStore settingsStore = new(
             diagnosticDataDirectory is null
                 ? null
@@ -88,7 +88,7 @@ public partial class App : System.Windows.Application, IDisposable
             options.DiagnosticDataDirectory is null && options.OutputPath is null
                 ? PendingRecordingRecovery.FindLatest(TalkToMeDataPaths.PendingAudioDirectory)
                 : null;
-        string outputPath = options.OutputPath ?? CreatePendingAudioPath();
+        string outputPath = options.OutputPath ?? CreatePendingAudioPath(diagnosticDataDirectory);
         MainWindowViewModel viewModel = new(
             audioSource,
             new WaveAudioRecordingService(),
@@ -183,10 +183,13 @@ public partial class App : System.Windows.Application, IDisposable
         await viewModel.StartFromVoiceCommandAsync();
     }
 
-    private static string CreatePendingAudioPath()
+    private static string CreatePendingAudioPath(string? diagnosticDataDirectory)
     {
+        string pendingDirectory = diagnosticDataDirectory is null
+            ? TalkToMeDataPaths.PendingAudioDirectory
+            : Path.Combine(diagnosticDataDirectory, "Pending");
         return Path.Combine(
-            TalkToMeDataPaths.PendingAudioDirectory,
+            pendingDirectory,
             $"recording-{DateTime.UtcNow:yyyyMMdd-HHmmss}.wav");
     }
 

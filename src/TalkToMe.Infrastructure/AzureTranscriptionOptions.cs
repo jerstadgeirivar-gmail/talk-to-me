@@ -11,6 +11,8 @@ public sealed record AzureTranscriptionOptions(
 {
     public TranscriptionEndpointProfile? Profile { get; init; }
 
+    public bool LowBandwidthAudioUpload { get; init; }
+
     public const long PreparationThresholdBytes = 24 * 1024 * 1024;
     public const long MaximumAudioBytes = 25 * 1024 * 1024;
 
@@ -47,7 +49,11 @@ public sealed record AzureTranscriptionOptions(
             apiKey,
             deployment,
             apiVersion,
-            TimeSpan.FromSeconds(profile.RequestTimeoutSeconds)) { Profile = profile };
+            TimeSpan.FromSeconds(profile.RequestTimeoutSeconds))
+        {
+            Profile = profile,
+            LowBandwidthAudioUpload = settings.LowBandwidthAudioUpload,
+        };
     }
 
     public static TranscriptionEndpointProfile ResolveProfile(ApplicationSettings settings)

@@ -8,7 +8,9 @@ using TalkToMe.Core;
 
 namespace TalkToMe.Infrastructure;
 
-internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profile)
+internal sealed class AudioSegmentTranscriber(
+    TranscriptionEndpointProfile profile,
+    bool lowBandwidthAudioUpload = false)
 {
     private const int BytesPerSecond = 32_000;
     private const int OverlapBytes = BytesPerSecond;
@@ -21,7 +23,8 @@ internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profi
         Stopwatch elapsed = Stopwatch.StartNew();
         using NormalizedAudioReader reader = new(audio.FilePath);
         long sourceBytes = new FileInfo(audio.FilePath).Length;
-        if (sourceBytes <= profile.MaximumUploadBytes && reader.Duration.TotalSeconds <= profile.SegmentSeconds)
+        string directory = Path.Combine(Path.GetDirectoryName(RuntimeDiagnostics.LogPath)!, "TranscriptionJobs", profile.Id);
+        if (!lowBandwidthAudioUpload && sourceBytes <= profile.MaximumUploadBytes && reader.Duration.TotalSeconds <= profile.SegmentSeconds)
         {
             try { return await transcribe(audio with { Duration = reader.Duration, FileSizeBytes = sourceBytes }, context, cancellationToken); }
             catch (TranscriptionException exception) when (exception.Category == TranscriptionFailureCategory.OutputLimitExceeded)
@@ -29,11 +32,58 @@ internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profi
                 RuntimeDiagnostics.Write("segmentation.required", new { reason = "output-limit", audioSeconds = reader.Duration.TotalSeconds });
             }
         }
+        else if (lowBandwidthAudioUpload && reader.Duration > TimeSpan.Zero && reader.Duration.TotalSeconds <= profile.SegmentSeconds)
+        {
+            Directory.CreateDirectory(directory);
+            CleanExpiredArtifacts(directory);
+            string singleWorkingDirectory = Path.Combine(directory, $".audio-{Environment.ProcessId}-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(singleWorkingDirectory);
+            try
+            {
+                context.Progress?.Report("Compressing audio for low-bandwidth upload");
+                string compressedPath;
+                using (NormalizedAudioReader singleReader = new(audio.FilePath))
+                {
+                    compressedPath = LowBandwidthAudioEncoder.Encode(singleReader, singleWorkingDirectory, cancellationToken);
+                }
+
+                long compressedBytes = new FileInfo(compressedPath).Length;
+                bool keepOriginal = sourceBytes <= compressedBytes &&
+                    sourceBytes <= profile.MaximumUploadBytes &&
+                    IsDirectUploadSupported(audio.FilePath);
+                RecordedAudio candidate = keepOriginal
+                    ? audio with { Duration = reader.Duration, FileSizeBytes = sourceBytes }
+                    : new RecordedAudio(compressedPath, reader.Duration, compressedBytes);
+                if (candidate.FileSizeBytes <= profile.MaximumUploadBytes)
+                {
+                    RuntimeDiagnostics.Write("audio.upload.prepared", new
+                    {
+                        lowBandwidth = true,
+                        keptOriginal = keepOriginal,
+                        sourceBytes,
+                        uploadBytes = candidate.FileSizeBytes,
+                        audioSeconds = reader.Duration.TotalSeconds,
+                        extension = Path.GetExtension(candidate.FilePath),
+                    });
+                    return await transcribe(candidate, context, cancellationToken);
+                }
+            }
+            catch (TranscriptionException exception) when (exception.Category == TranscriptionFailureCategory.OutputLimitExceeded)
+            {
+                RuntimeDiagnostics.Write("segmentation.required", new { reason = "output-limit", audioSeconds = reader.Duration.TotalSeconds });
+            }
+            finally
+            {
+                if (Directory.Exists(singleWorkingDirectory))
+                {
+                    Directory.Delete(singleWorkingDirectory, true);
+                }
+            }
+        }
 
         int budget = (int)Math.Min(profile.MaximumUploadBytes - 4096,
             Math.Floor(profile.SegmentSeconds * BytesPerSecond));
         budget -= budget % 2;
-        string directory = Path.Combine(Path.GetDirectoryName(RuntimeDiagnostics.LogPath)!, "TranscriptionJobs", profile.Id);
         Directory.CreateDirectory(directory);
         await using FileStream source = File.OpenRead(audio.FilePath);
         byte[] sourceHash = await SHA256.HashDataAsync(source, cancellationToken);
@@ -56,6 +106,7 @@ internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profi
         {
             profile.Id, profile.MaximumOutputTokens, profile.EstimatedTokensPerMinute,
             profile.MaximumUploadBytes, segmentSeconds = profile.SegmentSeconds,
+            lowBandwidth = lowBandwidthAudioUpload,
             audioSeconds = reader.Duration.TotalSeconds, sourceBytes, resumedSegments = completed.Count,
         });
         bool successful = false;
@@ -118,11 +169,36 @@ internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profi
                 bool hasChildren = completed.Any(entry => entry.StartByte >= absoluteStart && entry.StartByte + entry.Length <= absoluteStart + length);
                 if (!hasChildren)
                 {
-                    string path = Path.Combine(workingDirectory, Guid.NewGuid().ToString("N") + ".wav");
+                    string? path = null;
                     try
                     {
-                        using (WaveFileWriter writer = new(path, new WaveFormat(16_000, 16, 1))) writer.Write(samples, offset, length);
-                        TranscriptionResult result = await SendWithRetryAsync(new RecordedAudio(path, TimeSpan.FromSeconds(length / (double)BytesPerSecond), new FileInfo(path).Length), segmentContext);
+                        if (lowBandwidthAudioUpload)
+                        {
+                            segmentContext.Progress?.Report("Compressing");
+                            path = LowBandwidthAudioEncoder.EncodePcmSlice(samples, offset, length, workingDirectory, cancellationToken);
+                        }
+                        else
+                        {
+                            path = Path.Combine(workingDirectory, Guid.NewGuid().ToString("N") + ".wav");
+                            using WaveFileWriter writer = new(path, new WaveFormat(16_000, 16, 1));
+                            writer.Write(samples, offset, length);
+                        }
+
+                        long uploadBytes = new FileInfo(path).Length;
+                        if (lowBandwidthAudioUpload)
+                        {
+                            RuntimeDiagnostics.Write("segment.compressed", new
+                            {
+                                rawBytes = length,
+                                uploadBytes,
+                                durationSeconds = length / (double)BytesPerSecond,
+                                extension = Path.GetExtension(path),
+                            });
+                        }
+
+                        TranscriptionResult result = await SendWithRetryAsync(
+                            new RecordedAudio(path, TimeSpan.FromSeconds(length / (double)BytesPerSecond), uploadBytes),
+                            segmentContext);
                         completed.Add(new CompletedSegment(absoluteStart, length, result.Text, result.RequestId));
                         if (profile.RetainProgress) await SaveCheckpointAsync(checkpointPath, completed, cancellationToken);
                         RuntimeDiagnostics.Write("segment.completed", new { startSeconds = absoluteStart / (double)BytesPerSecond, durationSeconds = length / (double)BytesPerSecond, result.RequestId });
@@ -132,7 +208,13 @@ internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profi
                     {
                         RuntimeDiagnostics.Write("segment.reducing", new { startSeconds = absoluteStart / (double)BytesPerSecond, durationSeconds = length / (double)BytesPerSecond });
                     }
-                    finally { File.Delete(path); }
+                    finally
+                    {
+                        if (path is not null && File.Exists(path))
+                        {
+                            File.Delete(path);
+                        }
+                    }
                 }
                 if (depth >= 8 || length < 20 * BytesPerSecond)
                     throw new TranscriptionException(TranscriptionFailureCategory.OutputLimitExceeded,
@@ -278,7 +360,11 @@ internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profi
         public void Report(string value) => inner?.Report($"{value} (segment {index}, {percentage:N0}% of audio)");
     }
 
-    private sealed class NormalizedAudioReader : IDisposable
+    private static bool IsDirectUploadSupported(string filePath) =>
+        Path.GetExtension(filePath).ToLowerInvariant() is
+            ".wav" or ".mp3" or ".mpga" or ".mpeg" or ".m4a" or ".mp4" or ".m4b" or ".webm" or ".flac";
+
+    private sealed class NormalizedAudioReader : IWaveProvider, IDisposable
     {
         private readonly IDisposable _reader;
         private readonly IWaveProvider _provider;
@@ -310,6 +396,7 @@ internal sealed class AudioSegmentTranscriber(TranscriptionEndpointProfile profi
             _provider = new SampleToWaveProvider16(samples);
         }
 
+        public WaveFormat WaveFormat => _provider.WaveFormat;
         public TimeSpan Duration { get; }
         public int Read(byte[] buffer, int offset, int count) => _provider.Read(buffer, offset, count);
         public void Dispose() => _reader.Dispose();

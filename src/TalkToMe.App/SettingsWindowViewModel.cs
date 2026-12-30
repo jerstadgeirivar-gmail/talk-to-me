@@ -20,7 +20,7 @@ public sealed class SettingsWindowViewModel(
     private string _ollamaBaseUrl = "http://localhost:11434", _ollamaModel = string.Empty;
     private string _transcriptionLanguageMode = TranscriptionLanguageModes.Norwegian;
     private string _hotkey = "Win+<", _targetWindowPolicy = "OriginalTarget", _diagnosticLoggingLevel = "Information";
-    private bool _retainFailedAudio, _startWithWindows, _clipboardOnlyMode, _voiceCommandsEnabled, _isBusy;
+    private bool _retainFailedAudio, _startWithWindows, _clipboardOnlyMode, _voiceCommandsEnabled, _lowBandwidthAudioUpload, _isBusy;
     private string _azureSecretStatus = "Not configured", _lmStudioSecretStatus = "Not configured", _ollamaSecretStatus = "Not configured";
     private string _providerStatus = "Not tested", _statusText = string.Empty, _progressText = string.Empty;
     private string? _selectedEndpointId;
@@ -72,6 +72,7 @@ public sealed class SettingsWindowViewModel(
     public int RequestTimeoutSeconds { get => _requestTimeoutSeconds; set => SetProperty(ref _requestTimeoutSeconds, value); }
     public bool OpenAiCompatibleRoute { get => _openAiCompatibleRoute; set => SetProperty(ref _openAiCompatibleRoute, value); }
     public bool BearerAuthentication { get => _bearerAuthentication; set => SetProperty(ref _bearerAuthentication, value); }
+    public bool LowBandwidthAudioUpload { get => _lowBandwidthAudioUpload; set => SetProperty(ref _lowBandwidthAudioUpload, value); }
     public bool RetainProgress { get => _retainProgress; set => SetProperty(ref _retainProgress, value); }
     public string SegmentPlanText => EstimatedTokensPerMinute <= 0 ? "Invalid limits" :
         $"{Math.Max(0, Math.Min(Math.Min(MaximumSegmentSeconds, MaximumOutputTokens * 0.75 / EstimatedTokensPerMinute * 60), (MaximumUploadBytes - 4096) / 32000d)):N1} seconds";
@@ -128,6 +129,7 @@ public sealed class SettingsWindowViewModel(
         OnPropertyChanged(nameof(CanRemoveEndpoint));
         LmStudioBaseUrl = settings.LmStudioBaseUrl; LmStudioModel = settings.LmStudioModel;
         OllamaBaseUrl = settings.OllamaBaseUrl; OllamaModel = settings.OllamaModel;
+        LowBandwidthAudioUpload = settings.LowBandwidthAudioUpload;
         TranscriptionLanguageMode = settings.TranscriptionLanguageMode;
         RetainFailedAudio = settings.RetainFailedAudio;
         StartWithWindows = settings.StartWithWindows; ClipboardOnlyMode = settings.ClipboardOnlyMode;
@@ -233,6 +235,7 @@ public sealed class SettingsWindowViewModel(
             AzureApiVersion = AzureApiVersion.Trim(),
             TranscriptionEndpoints = EndpointProfiles.Select(item => item.Profile).ToList(),
             SelectedTranscriptionEndpointId = SelectedEndpointId,
+            LowBandwidthAudioUpload = LowBandwidthAudioUpload,
             LmStudioBaseUrl = LmStudioBaseUrl.Trim(),
             LmStudioModel = LmStudioModel.Trim(),
             OllamaBaseUrl = OllamaBaseUrl.Trim(),
