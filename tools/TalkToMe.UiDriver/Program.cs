@@ -392,11 +392,18 @@ try
             List<System.Text.Json.JsonElement> resumed = ReadRuntimeEvents(logsDirectory, "segment.resumed");
             if (resumed.Count < 2) throw new InvalidOperationException("Restart did not reuse completed segments.");
             JsonApplicationSettingsStore store = new(Path.Combine(evidenceDirectory, "data", "settings.json"));
-            TranscriptionEndpointProfile selected = AzureTranscriptionOptions.ResolveProfile(await store.LoadAsync(CancellationToken.None));
+            ApplicationSettings loadedSettings = await store.LoadAsync(CancellationToken.None);
+            TranscriptionEndpointProfile selected = AzureTranscriptionOptions.ResolveProfile(loadedSettings);
             List<System.Text.Json.JsonElement> requests = ReadRuntimeEvents(logsDirectory, "azure.request.started");
-            if (requests.Any(entry => entry.GetProperty("uploadBytes").GetInt64() > selected.MaximumUploadBytes ||
-                entry.GetProperty("contentType").GetString() != "audio/wav"))
-                throw new InvalidOperationException("A segmented upload exceeded its budget or was lossy encoded.");
+            if (requests.Any(entry =>
+            {
+                string? contentType = entry.GetProperty("contentType").GetString();
+                bool validType = (loadedSettings.LowBandwidthAudioUpload ?? true)
+                    ? contentType is "audio/mp4" or "audio/mpeg"
+                    : contentType == "audio/wav";
+                return entry.GetProperty("uploadBytes").GetInt64() > selected.MaximumUploadBytes || !validType;
+            }))
+                throw new InvalidOperationException("A segmented upload exceeded its budget or used an unexpected content type.");
             List<System.Text.Json.JsonElement> completedSegments = ReadRuntimeEvents(logsDirectory, "segment.completed");
             double coveredUntil = 0;
             foreach (System.Text.Json.JsonElement segment in completedSegments.OrderBy(entry => entry.GetProperty("startSeconds").GetDouble()))

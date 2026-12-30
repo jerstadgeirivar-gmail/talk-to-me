@@ -12,17 +12,17 @@ Quiet boundaries are preferred; continuous speech uses one-second overlap and co
 
 Real Debug validation completed an exact two-hour audiobook with 49 successful segments, two segments reused after restart, a nonempty assembled transcript, unchanged source SHA-256, no gaps in submitted audio coverage, and uploads below 4.8 MB. Dense shorter speech separately exercised output-budget reduction, cancellation and recovery. This verifies bounded processing and source coverage, not a word-error-rate or exhaustive boundary-word accuracy benchmark. Paid long-validation inputs are capped at two hours; the earlier seven-hour run was interrupted and must not be reported as completed.
 
-## Opt-in low-bandwidth upload optimization, 2026-12-30
+## Low-bandwidth upload default (16 kHz mono 24 kbit/s AAC), 2026-12-30
 
-Uncompressed 16 kHz/16-bit mono PCM WAV remains the default recording and upload format (`256 kbit/s` = `32,000` bytes/s, ~1.92 MB/minute). On constrained internet links (e.g., ~0.5–0.6 Mbit/s mobile/hotel uplink), uploading 1.92 MB per minute adds 25–30 seconds of transfer latency before transcription completes.
+Uncompressed 16 kHz/16-bit mono PCM WAV remains the local recording format (`256 kbit/s` = `32,000` bytes/s, ~1.92 MB/minute) for crash safety and Local Whisper. On constrained internet links (e.g., ~0.5–0.6 Mbit/s mobile/hotel uplink), uploading 1.92 MB per minute adds 25–30 seconds of transfer latency before transcription completes.
 
 Empirical benchmarking on Windows 11 and live `gpt-4o-mini-transcribe` (`2025-03-01-preview`) compared native Windows Media Foundation encoders (`MFAudioFormat_AAC`, `MFAudioFormat_MP3` at 16 kHz mono — avoiding the historical 32 kHz upsampling floor that forced 48 kbit/s MP3) and RFC 6716 Ogg Opus:
 
 | Format (`16 kHz` mono) | 15-min size (`28.80 MB` PCM) | Reduction | 15-min CPU encode | Clean NO 24.2s word diff | EN 60s word diff |
 | --- | --- | --- | --- | --- | --- |
-| PCM WAV `256 kbit/s` (default) | 28,800,046 B (27.47 MB) | 0.0% | 7 ms | Baseline (41 words) | Baseline (138 words) |
+| PCM WAV `256 kbit/s` (opt-out) | 28,800,046 B (27.47 MB) | 0.0% | 7 ms | Baseline (41 words) | Baseline (138 words) |
 | Windows MF AAC `.m4a` `32 kbit/s` | 3,657,252 B (3.49 MB) | 87.3% | 3,216 ms | — | 1 word (0.7%) |
-| **Windows MF AAC `.m4a` `24 kbit/s`** | **2,757,248 B (2.63 MB)** | **90.4%** | **3,196 ms** | **1 word (2.4%)** | **1 word (0.7%)** |
+| **Windows MF AAC `.m4a` `24 kbit/s` (default)** | **2,757,248 B (2.63 MB)** | **90.4%** | **3,196 ms** | **1 word (2.4%)** | **1 word (0.7%)** |
 | Windows MF AAC `.m4a` `16 kbit/s` | 1,857,215 B (1.77 MB) | 93.6% | 3,175 ms | — | 0 words (0.0%) |
 | Windows MF AAC `.m4a` `12 kbit/s` | 1,407,247 B (1.34 MB) | 95.1% | 3,147 ms | Degraded casual speech | 0 words (0.0%) |
 | Windows MF MP3 `.mp3` `32 kbit/s` | 3,601,007 B (3.43 MB) | 87.5% | 1,367 ms | 2 words (4.9%) | 3 words (2.2%) |
@@ -30,7 +30,9 @@ Empirical benchmarking on Windows 11 and live `gpt-4o-mini-transcribe` (`2025-03
 | Ogg Opus `.ogg` `24 kbit/s` | 2,618,254 B (2.50 MB) | 90.9% | 4,936 ms | 2 words (4.9%) | 1 word (0.7%) |
 | Ogg Opus `.ogg` `16 kbit/s` | 1,760,706 B (1.68 MB) | 93.9% | 4,571 ms | 2 words (4.9%) | 0 words (0.0%) |
 
-Decision: expose opt-in `LowBandwidthAudioUpload` (**Settings > Transcription > Low-bandwidth audio upload (~90% smaller)**) using built-in Windows Media Foundation **16 kHz mono 24 kbit/s AAC-LC (`.m4a`, `audio/mp4`)** (`LowBandwidthAudioEncoder`), with automatic 16 kHz mono MP3 fallback if AAC transforms are unavailable. This achieves a **90.4% size reduction** with zero third-party codec packages, zero resampling from native 16 kHz capture, ~280x real-time local encoding, preserved technical/Norwegian speech clarity compared with 24 kbit/s MP3, and full compatibility with bounded PCM segmentation and encrypted resume checkpoints. Local recordings, imported source files, and Local Whisper remain uncompressed.
+A subsequent 30-minute real file-import benchmark (`pride-and-prejudice-30m.wav`, `57,600,078 B` PCM → `5,525,125 B` across 13 `.m4a` segments, **90.41% reduction**, `161.33 s` total, zero gaps) confirmed **97.22% word-level similarity** against the lossless PCM WAV baseline, with minor differences limited mostly to spelling/number normalization.
+
+Decision: make `LowBandwidthAudioUpload` **enabled by default (`true`)** (**Settings > Transcription > Low-bandwidth audio upload (~90% smaller)**) using built-in Windows Media Foundation **16 kHz mono 24 kbit/s AAC-LC (`.m4a`, `audio/mp4`)** (`LowBandwidthAudioEncoder`), with automatic 16 kHz mono MP3 fallback if AAC transforms are unavailable and an explicit Settings opt-out to upload uncompressed PCM WAV. This achieves a **~90.4% size reduction** by default with zero third-party codec packages, zero resampling from native 16 kHz capture, ~280x real-time local encoding, preserved technical/Norwegian speech clarity compared with 24 kbit/s MP3, and full compatibility with bounded PCM segmentation and encrypted resume checkpoints. Local recordings, imported source files, and Local Whisper remain uncompressed.
 
 ## Historical compression recovery, version 1.0.20
 

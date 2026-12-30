@@ -46,7 +46,7 @@ Observed result: Two fresh runs inserted exactly 77 characters, preserved Norweg
 
 Evidence: `artifacts/validation/slice-d/run-6/` and `artifacts/validation/slice-d/run-7/`.
 
-Known limitation: The transcription provider was diagnostic because live Azure is externally blocked as recorded in `docs/decisions.md`. Windows 11 Notepad reused an already-running user process, so unattended validation switched to the isolated WPF Edit target rather than risk unrelated user content. UIPI/elevated targets remain unsupported by design.
+Known limitation: The transcription provider was diagnostic because live Azure is externally blocked as recorded in `.dev/decisions.md`. Windows 11 Notepad reused an already-running user process, so unattended validation switched to the isolated WPF Edit target rather than risk unrelated user content. UIPI/elevated targets remain unsupported by design.
 
 Next slice: Product lifecycle, settings/credential storage, recovery, diagnostics, and packaging; rerun insertion with live Azure and a separately owned Notepad when external prerequisites are available.
 
@@ -110,9 +110,9 @@ Observed result: All gates passed. Each package journey produced a valid 2.0-sec
 
 Evidence: `artifacts/validation/release-final/run-1/` and `artifacts/validation/release-final/run-2/`.
 
-Known limitation: This is a verified release checkpoint, not full specification completion. Live Azure, physical microphone/device behavior, packaged Notepad/VS Code compatibility, non-activating overlay, crash metadata/retention, connection test, microphone/hotkey settings, startup registration, and automated tray interaction remain as classified in `docs/requirements-status.md`.
+Known limitation: This is a verified release checkpoint, not full specification completion. Live Azure, physical microphone/device behavior, packaged Notepad/VS Code compatibility, non-activating overlay, crash metadata/retention, connection test, microphone/hotkey settings, startup registration, and automated tray interaction remain as classified in `.dev/requirements-status.md`.
 
-Next slice: Resolve Azure endpoint/deployment and interactive Azure sign-in, run the live transcription journey, then close the remaining platform/product gaps in `docs/requirements-status.md`.
+Next slice: Resolve Azure endpoint/deployment and interactive Azure sign-in, run the live transcription journey, then close the remaining platform/product gaps in `.dev/requirements-status.md`.
 
 ## Slice I: Provider adapters and offline default
 

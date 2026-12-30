@@ -10,7 +10,7 @@ namespace TalkToMe.Infrastructure;
 
 internal sealed class AudioSegmentTranscriber(
     TranscriptionEndpointProfile profile,
-    bool lowBandwidthAudioUpload = false)
+    bool lowBandwidthAudioUpload = true)
 {
     private const int BytesPerSecond = 32_000;
     private const int OverlapBytes = BytesPerSecond;

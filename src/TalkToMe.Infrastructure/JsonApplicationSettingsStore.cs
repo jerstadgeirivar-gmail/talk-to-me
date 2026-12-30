@@ -111,6 +111,7 @@ public sealed partial class JsonApplicationSettingsStore(string? settingsFile = 
         {
             TranscriptionEndpoints = endpoints,
             SelectedTranscriptionEndpointId = settings.SelectedTranscriptionEndpointId ?? endpoints.FirstOrDefault()?.Id,
+            LowBandwidthAudioUpload = settings.LowBandwidthAudioUpload ?? defaults.LowBandwidthAudioUpload,
             TranscriptionLanguageMode = TranscriptionLanguageModes.IsValid(settings.TranscriptionLanguageMode)
                 ? settings.TranscriptionLanguageMode
                 : defaults.TranscriptionLanguageMode,

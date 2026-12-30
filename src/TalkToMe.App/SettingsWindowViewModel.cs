@@ -20,7 +20,8 @@ public sealed class SettingsWindowViewModel(
     private string _ollamaBaseUrl = "http://localhost:11434", _ollamaModel = string.Empty;
     private string _transcriptionLanguageMode = TranscriptionLanguageModes.Norwegian;
     private string _hotkey = "Win+<", _targetWindowPolicy = "OriginalTarget", _diagnosticLoggingLevel = "Information";
-    private bool _retainFailedAudio, _startWithWindows, _clipboardOnlyMode, _voiceCommandsEnabled, _lowBandwidthAudioUpload, _isBusy;
+    private bool _retainFailedAudio, _startWithWindows, _clipboardOnlyMode, _voiceCommandsEnabled, _isBusy;
+    private bool _lowBandwidthAudioUpload = true;
     private string _azureSecretStatus = "Not configured", _lmStudioSecretStatus = "Not configured", _ollamaSecretStatus = "Not configured";
     private string _providerStatus = "Not tested", _statusText = string.Empty, _progressText = string.Empty;
     private string? _selectedEndpointId;
@@ -129,7 +130,7 @@ public sealed class SettingsWindowViewModel(
         OnPropertyChanged(nameof(CanRemoveEndpoint));
         LmStudioBaseUrl = settings.LmStudioBaseUrl; LmStudioModel = settings.LmStudioModel;
         OllamaBaseUrl = settings.OllamaBaseUrl; OllamaModel = settings.OllamaModel;
-        LowBandwidthAudioUpload = settings.LowBandwidthAudioUpload;
+        LowBandwidthAudioUpload = settings.LowBandwidthAudioUpload ?? true;
         TranscriptionLanguageMode = settings.TranscriptionLanguageMode;
         RetainFailedAudio = settings.RetainFailedAudio;
         StartWithWindows = settings.StartWithWindows; ClipboardOnlyMode = settings.ClipboardOnlyMode;
